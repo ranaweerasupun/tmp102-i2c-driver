@@ -1,0 +1,29 @@
+/dts-v1/;
+/plugin/;
+
+/*
+ * tmp102-overlay.dts - Device tree overlay for the TI TMP102 I2C temperature sensor.
+ *
+ * Registers a TMP102 at I2C address 0x48 on i2c1 (the Raspberry Pi 40-pin
+ * header bus: GPIO 2 / SDA on pin 3, GPIO 3 / SCL on pin 5).
+ *
+ * If ADD0 is tied to VCC instead of GND, change reg to <0x49>.
+ */
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	fragment@0 {
+		target = <&i2c1>;
+
+		__overlay__ {
+			status = "okay";
+
+			tmp102@48 {
+				compatible = "ti,tmp102";
+				reg = <0x48>;
+				status = "okay";
+			};
+		};
+	};
+};

@@ -1,0 +1,16 @@
+# Kernel module build artifacts
+*.ko
+*.o
+*.mod
+*.mod.c
+*.mod.o
+*.order
+*.symvers
+*.dtbo
+.tmp_versions/
+Module.symvers
+modules.order
+
+# Build system
+.cache.mk
+.missing-syscalls.d
