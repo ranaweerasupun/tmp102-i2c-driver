@@ -134,6 +134,6 @@ static struct i2c_driver tmp102_driver = {
 
 module_i2c_driver(tmp102_driver);
 
-MODULE_AUTHOR("Your Name <you@example.com>");
+MODULE_AUTHOR("Supun Sriyananda <supunsriyananda@gmail.com>");
 MODULE_DESCRIPTION("TI TMP102 I2C temperature sensor driver");
 MODULE_LICENSE("GPL");
