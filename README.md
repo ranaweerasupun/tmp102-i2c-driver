@@ -1,13 +1,13 @@
 # tmp102-i2c-driver
 
-A Linux kernel driver for the **TI TMP102** I2C temperature sensor, targeting Raspberry Pi. It integrates with the Linux hardware monitoring (`hwmon`) subsystem and exposes live temperature readings through sysfs.
+A Linux kernel driver for the **TI TMP102** I2C temperature sensor on Raspberry Pi. I wrote this because I wanted TMP102 readings to show up in the standard hwmon sysfs interface rather than polling the sensor from userspace directly.
 
 ```
 $ cat /sys/class/hwmon/hwmon1/temp1_input
 23562
 ```
 
-Readings are in **millidegrees Celsius** — divide by 1000 for °C. Standard tools like `sensors` (from `lm-sensors`) work out of the box.
+Readings are in **millidegrees Celsius** — divide by 1000 to get °C. Standard tools like `sensors` (from `lm-sensors`) pick it up automatically once the module is loaded.
 
 ---
 
@@ -23,7 +23,7 @@ Readings are in **millidegrees Celsius** — divide by 1000 for °C. Standard to
 | SCL        | Pin 5 — GPIO 3 / I2C SCL |
 | ADD0       | Pin 6 — GND (address 0x48) |
 
-> Tie ADD0 to VCC (pin 1) for address 0x49. Update `reg` in `tmp102-overlay.dts` to match.
+> Tying ADD0 to GND sets the I2C address to 0x48. If you tie it to VCC (pin 1) instead, the address becomes 0x49 — just update `reg` in `tmp102-overlay.dts` accordingly.
 
 ---
 
@@ -33,7 +33,7 @@ Readings are in **millidegrees Celsius** — divide by 1000 for °C. Standard to
 - Kernel headers: `sudo apt install raspberrypi-kernel-headers`
 - Build tools: `sudo apt install build-essential`
 - Device tree compiler: `sudo apt install device-tree-compiler`
-- I2C tools (optional): `sudo apt install i2c-tools`
+- I2C tools (optional but handy): `sudo apt install i2c-tools`
 
 ---
 
@@ -46,21 +46,27 @@ sudo raspi-config
 # Interface Options → I2C → Enable
 ```
 
-Or add `dtparam=i2c_arm=on` to `/boot/firmware/config.txt` and reboot.
+Or manually add `dtparam=i2c_arm=on` to `/boot/firmware/config.txt` and reboot.
 
-### 2. Verify the sensor is visible
+### 2. Check the sensor is visible on the bus
 
 ```bash
 sudo i2cdetect -y 1
-# Should show 0x48 in the grid
+# You should see 0x48 in the grid
 ```
+
+If nothing shows up, double-check the wiring before going any further.
 
 ### 3. Build and install the device tree overlay
 
 ```bash
 make dtbo
 make install-overlay
-# Then add to /boot/firmware/config.txt:
+```
+
+Then register the overlay by appending to `/boot/firmware/config.txt`:
+
+```bash
 echo "dtoverlay=tmp102-overlay" | sudo tee -a /boot/firmware/config.txt
 sudo reboot
 ```
@@ -73,7 +79,8 @@ sudo insmod tmp102.ko
 dmesg | grep tmp102
 ```
 
-Expected output:
+If everything is wired correctly, you should see something like:
+
 ```
 tmp102 1-0048: TMP102 at 0x48, temperature: 23.562°C
 ```
@@ -85,7 +92,8 @@ cat /sys/class/hwmon/hwmon*/temp1_input
 # e.g. 23562  (= 23.562°C)
 ```
 
-Or with lm-sensors:
+Or install lm-sensors and use `sensors`:
+
 ```bash
 sudo apt install lm-sensors
 sensors
@@ -97,7 +105,7 @@ sensors
 
 ```bash
 make uninstall
-# or: sudo rmmod tmp102
+# or just: sudo rmmod tmp102
 ```
 
 ---
@@ -114,12 +122,12 @@ make uninstall
 
 ## How It Works
 
-The driver implements the standard Linux I2C driver pattern:
+The driver follows the standard Linux I2C driver pattern:
 
-1. **Device tree matching** — the `"ti,tmp102"` compatible string in the overlay links the hardware description to this driver.
-2. **Probe** — on match, `tmp102_probe()` allocates private state, verifies the sensor responds, and registers with hwmon.
-3. **sysfs attribute** — `SENSOR_DEVICE_ATTR` creates `temp1_input`; each read calls `i2c_smbus_read_word_swapped()` and converts the raw 12-bit two's-complement value to millidegrees.
-4. **Cleanup** — all resources use `devm_` managed allocation; the kernel handles cleanup automatically on module removal.
+1. **Device tree matching** — the `"ti,tmp102"` compatible string in the overlay is what links the hardware description to this driver. Without the overlay, the kernel never calls probe.
+2. **Probe** — `tmp102_probe()` allocates the private state struct, does a quick temperature read to verify the sensor is actually responding, then registers with the hwmon subsystem.
+3. **sysfs attribute** — `SENSOR_DEVICE_ATTR` wires up `temp1_input`. Each read goes through `i2c_smbus_read_word_swapped()`, which handles the byte-order difference, and I convert the raw 12-bit two's-complement value to millidegrees from there.
+4. **Cleanup** — everything is allocated with `devm_` helpers, so the kernel cleans up automatically on removal without me needing to do anything in the remove callback.
 
 ---
 

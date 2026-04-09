@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * tmp102.c - Linux kernel driver for the TI TMP102 I2C temperature sensor.
+ * tmp102.c - Driver for the TI TMP102 I2C temperature sensor.
  *
- * Registers the sensor with the hwmon subsystem and exposes live temperature
- * readings via /sys/class/hwmon/hwmonN/temp1_input (millidegrees Celsius).
+ * I wrote this to get live temperature readings from a TMP102 into the
+ * hwmon subsystem on a Raspberry Pi. Once loaded, the reading shows up
+ * at /sys/class/hwmon/hwmonN/temp1_input in millidegrees Celsius, which
+ * means lm-sensors just works without any extra configuration.
  *
- * Compatible with all Raspberry Pi models with a 40-pin GPIO header.
- * Requires the accompanying device tree overlay (tmp102-overlay.dts).
+ * Tested on Raspberry Pi 4B and 5. Needs the accompanying device tree
+ * overlay (tmp102-overlay.dts) to tell the kernel the sensor is there.
  *
  * Copyright (C) 2025
  */
@@ -26,13 +28,14 @@ struct tmp102_data {
 };
 
 /*
- * Read the TMP102 temperature register and convert to millidegrees Celsius.
+ * Read the temperature register and convert to millidegrees Celsius.
  *
- * The TMP102 returns a 16-bit big-endian value. After byte-swapping:
- *   - Bits [15:4] hold a 12-bit two's-complement value (0.0625°C/count)
- *   - Bits [3:0] are unused
+ * The TMP102 sends back a 16-bit big-endian word. After swapping the bytes,
+ * bits [15:4] hold a 12-bit two's-complement temperature value where each
+ * count is 0.0625°C. The lower four bits are don't-care padding, so I shift
+ * them out before doing the conversion.
  *
- * Returns millidegrees Celsius, or a negative errno on I2C failure.
+ * Returns millidegrees Celsius, or a negative errno if the read fails.
  */
 static long tmp102_read_temperature(struct i2c_client *client)
 {
@@ -87,6 +90,7 @@ static int tmp102_probe(struct i2c_client *client,
 	mutex_init(&data->lock);
 	i2c_set_clientdata(client, data);
 
+	/* Do a quick read at probe time to catch wiring problems early. */
 	initial_temp = tmp102_read_temperature(client);
 	if (initial_temp < 0) {
 		dev_err(dev, "failed to read from TMP102 — check wiring\n");
